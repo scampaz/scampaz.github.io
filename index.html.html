@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Segmentle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Crisp custom range slider styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 9999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 9999px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+            cursor: pointer;
+            transition: transform 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            border-radius: 9999px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+            cursor: pointer;
+            transition: transform 0.12s ease;
+        }
+
+        /* Exact content-box segment rendering so end-caps never skew true pixel width */
+        .segment-bar-exact {
+            box-sizing: content-box;
+            position: relative;
+            height: 4px;
+            border-radius: 2px;
+            flex-shrink: 0;
+        }
+        .segment-bar-exact::before,
+        .segment-bar-exact::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 3px;
+            height: 18px;
+            border-radius: 2px;
+            background-color: inherit;
+        }
+        .segment-bar-exact::before {
+            left: 0;
+        }
+        .segment-bar-exact::after {
+            right: 0;
+        }
+
+        /* Bug-free drawing pad: strictly no transitions on width/left/transform */
+        #draw-pad {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-user-drag: none;
+        }
+        #draw-bar,
+        #draw-handle,
+        #draw-end-tick {
+            transition: none !important;
+        }
+
+        /* Modal entrance animation */
+        @keyframes modalFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(12px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .animate-modal-in {
+            animation: modalFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Subtle toast animation */
+        @keyframes toastPop {
+            0% { opacity: 0; transform: translate(-50%, 10px); }
+            15% { opacity: 1; transform: translate(-50%, 0); }
+            85% { opacity: 1; transform: translate(-50%, 0); }
+            100% { opacity: 0; transform: translate(-50%, -6px); }
+        }
+        .animate-toast {
+            animation: toastPop 2.2s ease forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Minimal Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-[680px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
+            <!-- Logo & Title -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="7" x2="3" y2="17"></line>
+                        <line x1="21" y1="7" x2="21" y2="17"></line>
+                        <line x1="12" y1="9" x2="12" y2="15"></line>
+                    </svg>
+                </div>
+                <h1 class="text-xl font-extrabold tracking-tight text-slate-900">Segmentle</h1>
+            </div>
+
+            <!-- Round Indicator Badge -->
+            <div id="round-badge" class="px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-bold tracking-wide uppercase">
+                Round 1: Guess
+            </div>
+
+            <!-- All-Time Stats Button -->
+            <button id="open-stats-btn" type="button" aria-label="View Statistics"
+                class="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-600 hover:text-blue-600 transition flex items-center justify-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Container -->
+    <main id="game-container" class="flex-grow w-full max-w-[680px] mx-auto px-4 py-5 flex flex-col gap-4">
+
+        <!-- ========================================================= -->
+        <!-- PHASE 1: GUESS MODE                                       -->
+        <!-- ========================================================= -->
+        <section id="phase1-section" class="flex flex-col gap-4">
+            <!-- Segment Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                <!-- Left Card: Reference Unit (1 unit) -->
+                <div class="sm:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col items-center justify-between min-h-[140px]">
+                    <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold tracking-wide">
+                        1 unit
+                    </span>
+                    <div class="w-full flex items-center justify-center py-6">
+                        <div id="p1-unit-bar" class="segment-bar-exact bg-slate-800" style="width: 60px;"></div>
+                    </div>
+                    <span class="text-[11px] text-slate-400 font-medium">Reference</span>
+                </div>
+
+                <!-- Right Card: Mystery Segment (?) -->
+                <div id="p1-target-card" class="sm:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col items-center justify-between min-h-[140px]">
+                    <span class="text-2xl font-extrabold text-blue-600 leading-none">?</span>
+                    <div class="w-full flex items-center justify-center py-6 overflow-hidden">
+                        <div id="p1-target-bar" class="segment-bar-exact bg-blue-600" style="width: 180px;"></div>
+                    </div>
+                    <span id="p1-target-caption" class="text-[11px] text-slate-400 font-medium">Estimate its length</span>
+                </div>
+            </div>
+
+            <!-- Guess Controls Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-4">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="p1-attempt-label" class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Attempt 1 of 3
+                    </span>
+                    <span class="text-xs text-slate-400 font-medium">
+                        Tolerance: &plusmn;0.1 &middot; Max 3 attempts
+                    </span>
+                </div>
+
+                <!-- Input Row -->
+                <div id="p1-input-row" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div class="flex-grow flex items-center gap-3">
+                        <span class="text-xs font-semibold text-slate-400 w-6 text-right">0.1</span>
+                        <input id="p1-slider" type="range" min="0.1" max="10" step="0.1" value="3.0" aria-label="Guess length slider">
+                        <span class="text-xs font-semibold text-slate-400 w-5">10</span>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 justify-end">
+                        <input id="p1-number" type="number" min="0.1" max="10" step="0.1" value="3.0" aria-label="Guess length value"
+                            class="w-20 text-center text-lg font-bold text-blue-700 bg-blue-50/60 border border-blue-200 rounded-xl py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <button id="p1-submit-btn" type="button"
+                            class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-bold shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
+                            Guess
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Angle-Style Attempt History -->
+                <div id="p1-history" class="flex flex-col gap-2 empty:hidden pt-1 border-t border-slate-100"></div>
+
+                <!-- Round 1 Completion Banner -->
+                <div id="p1-complete-banner" class="hidden rounded-xl bg-blue-50 border border-blue-200 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-center sm:text-left">
+                        <p id="p1-complete-title" class="text-sm font-bold text-blue-900"></p>
+                        <p id="p1-complete-subtitle" class="text-xs text-blue-700 mt-0.5"></p>
+                    </div>
+                    <button id="next-phase-btn" type="button"
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-bold shadow-sm transition whitespace-nowrap">
+                        Next: Draw Mode &rarr;
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PHASE 2: DRAW MODE                                        -->
+        <!-- ========================================================= -->
+        <section id="phase2-section" class="hidden flex flex-col gap-4">
+            <!-- Reference & Instruction Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <!-- Reference Unit -->
+                <div class="flex flex-col items-center sm:items-start gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold tracking-wide">
+                        1 unit
+                    </span>
+                    <div class="py-2 flex items-center">
+                        <div id="p2-unit-bar" class="segment-bar-exact bg-slate-800" style="width: 70px;"></div>
+                    </div>
+                </div>
+
+                <!-- Target Instruction -->
+                <div class="text-center sm:text-right flex flex-col items-center sm:items-end gap-1.5">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Draw a segment of:</span>
+                    <span id="p2-target-badge" class="px-4 py-1.5 rounded-xl bg-blue-600 text-white text-xl font-extrabold tracking-tight shadow-sm">
+                        4.2 units
+                    </span>
+                </div>
+            </div>
+
+            <!-- Interactive Bug-Free Drawing Pad Card -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-3">
+                <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+                    <span>Drag on the track below</span>
+                    <span>Tolerance: &plusmn;0.2</span>
+                </div>
+
+                <!-- Outer Hit-Area Pad -->
+                <div id="draw-pad" class="w-full py-10 px-5 rounded-xl bg-slate-50 border border-dashed border-slate-300 cursor-crosshair flex items-center justify-center">
+                    <!-- Inner Track -->
+                    <div id="draw-track" class="relative h-1 bg-slate-200 rounded-full" style="width: 360px;">
+                        <!-- Fixed Left Start Anchor Tick -->
+                        <div class="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 w-[3px] h-5 bg-slate-800 rounded-full pointer-events-none"></div>
+
+                        <!-- Drawn Blue Segment Bar -->
+                        <div id="draw-bar" class="absolute left-0 top-0 h-1 bg-blue-600 rounded-full pointer-events-none" style="width: 0px;"></div>
+
+                        <!-- Right End-Cap Tick -->
+                        <div id="draw-end-tick" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[3px] h-5 bg-blue-700 rounded-full pointer-events-none" style="left: 0px;"></div>
+
+                        <!-- Easy-to-Grab Circular Handle -->
+                        <div id="draw-handle" class="absolute top-1/2 w-7 h-7 rounded-full bg-white border-[3px] border-blue-600 shadow-md pointer-events-none flex items-center justify-center"
+                            style="left: 0px; transform: translate(-50%, -50%);">
+                            <div class="w-2 h-2 rounded-full bg-blue-600"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Draw Actions -->
+                <div class="flex items-center justify-between gap-3 pt-1">
+                    <button id="p2-reset-btn" type="button"
+                        class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-sm font-semibold transition">
+                        Reset Line
+                    </button>
+                    <button id="p2-submit-btn" type="button" disabled
+                        class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-bold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed">
+                        Submit Segment
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- END-GAME RESULTS & STATS MODAL (STRICT WHITE & BLUE)      -->
+    <!-- ========================================================= -->
+    <div id="results-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div class="w-full max-w-md bg-white border border-blue-100 rounded-2xl shadow-2xl p-5 sm:p-6 flex flex-col gap-5 my-auto animate-modal-in">
+            <!-- Modal Header -->
+            <div class="text-center border-b border-blue-100 pb-4 relative">
+                <button id="modal-close-x" type="button" aria-label="Close modal"
+                    class="absolute right-0 top-0 p-1.5 rounded-lg text-slate-400 hover:text-blue-700 hover:bg-blue-50 transition">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+                <p id="modal-meta" class="text-xs font-semibold text-blue-600 uppercase tracking-wider">Segmentle #1 &middot; Today</p>
+                <h2 id="modal-headline" class="text-3xl font-extrabold text-slate-900 mt-1">Solved!</h2>
+            </div>
+
+            <!-- This Game Breakdown (hidden if user opened stats before finishing a game) -->
+            <div id="modal-current-game" class="flex flex-col gap-3">
+                <!-- Round 1 Summary Card -->
+                <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-3.5">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-blue-900 uppercase tracking-wide">Round 1: Guess</span>
+                        <span id="modal-r1-level" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-600 text-white">High</span>
+                    </div>
+                    <p id="modal-r1-target" class="text-xs text-slate-600 mb-2.5"></p>
+                    <div id="modal-r1-grid" class="flex flex-col gap-1.5"></div>
+                </div>
+
+                <!-- Round 2 Summary Card -->
+                <div class="bg-blue-50/70 border border-blue-100 rounded-xl p-3.5">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-bold text-blue-900 uppercase tracking-wide">Round 2: Draw</span>
+                        <span id="modal-r2-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-600 text-white">Passed</span>
+                    </div>
+                    <p id="modal-r2-summary" class="text-xs text-slate-600 mb-3"></p>
+
+                    <!-- Proportional Overlay Comparison Diagram -->
+                    <div class="bg-white border border-blue-100 rounded-lg p-3 flex flex-col gap-2">
+                        <div class="relative h-6 w-full flex items-center">
+                            <!-- Target dashed outline bar -->
+                            <div id="modal-cmp-target" class="absolute left-0 top-1/2 -translate-y-1/2 h-4 border-2 border-dashed border-slate-500 bg-slate-100/60 rounded-sm" style="width: 0%;"></div>
+                            <!-- Player drawn solid blue bar -->
+                            <div id="modal-cmp-drawn" class="absolute left-0 top-1/2 -translate-y-1/2 h-2 bg-blue-600 rounded-full" style="width: 0%;"></div>
+                            <!-- Origin anchor -->
+                            <div class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-slate-800 rounded-full"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                            <span class="flex items-center gap-1.5">
+                                <span class="inline-block w-3 h-2 border border-dashed border-slate-500 bg-slate-100 rounded-xs"></span>
+                                Target
+                            </span>
+                            <span class="flex items-center gap-1.5">
+                                <span class="inline-block w-3 h-1.5 bg-blue-600 rounded-full"></span>
+                                Your draw
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-400 text-center">
+                    Round 1 and Round 2 used distinct reference unit sizes.
+                </p>
+
+                <!-- Share Section -->
+                <div class="flex flex-col gap-2 pt-1">
+                    <button id="share-result-btn" type="button"
+                        class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-bold shadow-sm transition flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                            <polyline points="16 6 12 2 8 6"></polyline>
+                            <line x1="12" y1="2" x2="12" y2="15"></line>
+                        </svg>
+                        <span>Share result</span>
+                    </button>
+
+                    <div class="flex items-center justify-center gap-2">
+                        <button id="share-copy-btn" type="button" title="Copy score"
+                            class="w-10 h-10 rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 flex items-center justify-center transition">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                        </button>
+                        <button id="share-x-btn" type="button" title="Share on X"
+                            class="w-10 h-10 rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 flex items-center justify-center transition">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                            </svg>
+                        </button>
+                        <button id="share-wa-btn" type="button" title="Share on WhatsApp"
+                            class="w-10 h-10 rounded-xl border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 flex items-center justify-center transition">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- All-Time Stats -->
+            <div class="flex flex-col gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">All Time</span>
+                <div class="grid grid-cols-4 gap-2 text-center">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-1">
+                        <div id="stat-played" class="text-xl font-extrabold text-blue-700">0</div>
+                        <div class="text-[10px] font-semibold text-slate-500 uppercase">Played</div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-1">
+                        <div id="stat-winpct" class="text-xl font-extrabold text-blue-700">0%</div>
+                        <div class="text-[10px] font-semibold text-slate-500 uppercase">Win %</div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-1">
+                        <div id="stat-streak" class="text-xl font-extrabold text-blue-700">0</div>
+                        <div class="text-[10px] font-semibold text-slate-500 uppercase">Streak</div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-1">
+                        <div id="stat-best" class="text-xl font-extrabold text-blue-700">0</div>
+                        <div class="text-[10px] font-semibold text-slate-500 uppercase">Best</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Guess & Draw Distribution -->
+            <div class="flex flex-col gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Guess Distribution</span>
+                <div id="stat-distribution" class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col gap-2"></div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="flex flex-col gap-2 pt-1">
+                <button id="keep-playing-btn" type="button"
+                    class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-sm font-bold shadow-sm transition">
+                    Keep playing &rarr;
+                </button>
+                <button id="back-to-game-btn" type="button"
+                    class="w-full py-1.5 text-xs font-semibold text-slate-500 hover:text-blue-700 transition">
+                    &larr; Back to the game
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-blue-700 text-white text-xs font-bold shadow-lg pointer-events-none">
+        Copied to clipboard!
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // =========================================================
+            // CONSTANTS & PERSISTENT STORAGE
+            // =========================================================
+            const STORAGE_KEY = 'segmentle_v2_stats';
+            const MAX_ATTEMPTS = 3;
+            const P1_TOLERANCE = 0.1;
+            const P2_TOLERANCE = 0.2;
+
+            function loadStats() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        return {
+                            played: Number(parsed.played) || 0,
+                            wins: Number(parsed.wins) || 0,
+                            currentStreak: Number(parsed.currentStreak) || 0,
+                            maxStreak: Number(parsed.maxStreak) || 0,
+                            dist: {
+                                1: Number(parsed.dist?.[1]) || 0,
+                                2: Number(parsed.dist?.[2]) || 0,
+                                3: Number(parsed.dist?.[3]) || 0,
+                                draw: Number(parsed.dist?.draw) || 0
+                            }
+                        };
+                    }
+                } catch (err) {
+                    // Ignore storage read errors
+                }
+                return { played: 0, wins: 0, currentStreak: 0, maxStreak: 0, dist: { 1: 0, 2: 0, 3: 0, draw: 0 } };
+            }
+
+            function saveStats() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+                } catch (err) {
+                    // Ignore storage write errors
+                }
+            }
+
+            // =========================================================
+            // GAME STATE
+            // =========================================================
+            let stats = loadStats();
+            let prevGame = null; // { p1UnitPx, p1Target, p2UnitPx, p2Target }
+            let gameFinished = false;
+            let currentPhase = 1;
+
+            let phase1 = {
+                unitPx: 60,
+                targetUnits: 3.0,
+                attempts: [], // [{ guess, diff, dir: 'up'|'down'|'exact', filledSquares }]
+                solved: false,
+                finished: false
+            };
+
+            let phase2 = {
+                unitPx: 70,
+                trackPx: 360,
+                targetUnits: 4.0,
+                drawnPx: 0,
+                drawnUnits: 0,
+                passed: false,
+                error: 0,
+                submitted: false
+            };
+
+            // Drawing pad interaction state
+            let isDragging = false;
+            let activePointerId = null;
+
+            // =========================================================
+            // DOM REFERENCES
+            // =========================================================
+            const gameContainer = document.getElementById('game-container');
+            const roundBadge = document.getElementById('round-badge');
+            const openStatsBtn = document.getElementById('open-stats-btn');
+
+            const phase1Section = document.getElementById('phase1-section');
+            const p1UnitBar = document.getElementById('p1-unit-bar');
+            const p1TargetCard = document.getElementById('p1-target-card');
+            const p1TargetBar = document.getElementById('p1-target-bar');
+            const p1TargetCaption = document.getElementById('p1-target-caption');
+            const p1AttemptLabel = document.getElementById('p1-attempt-label');
+            const p1InputRow = document.getElementById('p1-input-row');
+            const p1Slider = document.getElementById('p1-slider');
+            const p1Number = document.getElementById('p1-number');
+            const p1SubmitBtn = document.getElementById('p1-submit-btn');
+            const p1HistoryEl = document.getElementById('p1-history');
+            const p1CompleteBanner = document.getElementById('p1-complete-banner');
+            const p1CompleteTitle = document.getElementById('p1-complete-title');
+            const p1CompleteSubtitle = document.getElementById('p1-complete-subtitle');
+            const nextPhaseBtn = document.getElementById('next-phase-btn');
+
+            const phase2Section = document.getElementById('phase2-section');
+            const p2UnitBar = document.getElementById('p2-unit-bar');
+            const p2TargetBadge = document.getElementById('p2-target-badge');
+            const drawPad = document.getElementById('draw-pad');
+            const drawTrack = document.getElementById('draw-track');
+            const drawBar = document.getElementById('draw-bar');
+            const drawEndTick = document.getElementById('draw-end-tick');
+            const drawHandle = document.getElementById('draw-handle');
+            const p2ResetBtn = document.getElementById('p2-reset-btn');
+            const p2SubmitBtn = document.getElementById('p2-submit-btn');
+
+            const resultsModal = document.getElementById('results-modal');
+            const modalCloseX = document.getElementById('modal-close-x');
+            const modalMeta = document.getElementById('modal-meta');
+            const modalHeadline = document.getElementById('modal-headline');
+            const modalCurrentGame = document.getElementById('modal-current-game');
+            const modalR1Level = document.getElementById('modal-r1-level');
+            const modalR1Target = document.getElementById('modal-r1-target');
+            const modalR1Grid = document.getElementById('modal-r1-grid');
+            const modalR2Badge = document.getElementById('modal-r2-badge');
+            const modalR2Summary = document.getElementById('modal-r2-summary');
+            const modalCmpTarget = document.getElementById('modal-cmp-target');
+            const modalCmpDrawn = document.getElementById('modal-cmp-drawn');
+            const shareResultBtn = document.getElementById('share-result-btn');
+            const shareCopyBtn = document.getElementById('share-copy-btn');
+            const shareXBtn = document.getElementById('share-x-btn');
+            const shareWaBtn = document.getElementById('share-wa-btn');
+            const statPlayed = document.getElementById('stat-played');
+            const statWinpct = document.getElementById('stat-winpct');
+            const statStreak = document.getElementById('stat-streak');
+            const statBest = document.getElementById('stat-best');
+            const statDistribution = document.getElementById('stat-distribution');
+            const keepPlayingBtn = document.getElementById('keep-playing-btn');
+            const backToGameBtn = document.getElementById('back-to-game-btn');
+            const toastEl = document.getElementById('toast');
+
+            // =========================================================
+            // MATH & GENERATION HELPERS
+            // =========================================================
+            function round1(val) {
+                return Math.round(val * 10) / 10;
+            }
+
+            function randInt(min, max) {
+                return Math.floor(Math.random() * (max - min + 1)) + min;
+            }
+
+            function randFloat(min, max) {
+                return min + Math.random() * (max - min);
+            }
+
+            function computeMaxTrackPx() {
+                const containerW = gameContainer.clientWidth || window.innerWidth;
+                return Math.max(240, Math.min(containerW - 72, 480));
+            }
+
+            function getUnitBrackets(maxTrackPx) {
+                const smallMin = 28;
+                const smallMax = Math.max(smallMin + 4, Math.min(48, Math.floor(maxTrackPx * 0.14)));
+
+                const medMin = Math.max(50, Math.floor(maxTrackPx * 0.15));
+                const medMax = Math.max(medMin + 6, Math.min(82, Math.floor(maxTrackPx * 0.23)));
+
+                const largeMin = Math.max(85, Math.floor(maxTrackPx * 0.24));
+                const largeMax = Math.max(largeMin + 6, Math.min(130, Math.floor(maxTrackPx * 0.34)));
+
+                return [
+                    { name: 'small', min: smallMin, max: smallMax },
+                    { name: 'medium', min: medMin, max: medMax },
+                    { name: 'large', min: largeMin, max: largeMax }
+                ];
+            }
+
+            function pickUnitPx(bracket) {
+                return randInt(bracket.min, bracket.max);
+            }
+
+            function computeTargetRange(unitPx, maxTrackPx, isPhase2) {
+                const minUnits = isPhase2
+                    ? Math.max(0.6, Math.ceil((60 / unitPx) * 10) / 10)
+                    : Math.max(0.5, Math.ceil((56 / unitPx) * 10) / 10);
+
+                const capFactor = isPhase2 ? 0.78 : 0.94;
+                const maxUnits = Math.min(10.0, Math.floor(((maxTrackPx * capFactor) / unitPx) * 10) / 10);
+
+                return {
+                    min: minUnits,
+                    max: Math.max(minUnits + 0.5, maxUnits)
+                };
+            }
+
+            function pickTargetUnits(range, avoidTargets) {
+                for (let i = 0; i < 40; i++) {
+                    const candidate = round1(randFloat(range.min, range.max));
+                    if (Math.abs(candidate - 1.0) < 0.3) continue;
+
+                    let tooClose = false;
+                    for (const avoid of avoidTargets) {
+                        if (avoid !== null && avoid !== undefined && Math.abs(candidate - avoid.val) < avoid.dist) {
+                            tooClose = true;
+                            break;
+                        }
+                    }
+                    if (!tooClose) return candidate;
+                }
+                // Fallback: pick farthest endpoint from primary avoid value
+                const fallback = Math.abs(range.max - (avoidTargets[0]?.val ?? 1)) > Math.abs(range.min - (avoidTargets[0]?.val ?? 1))
+                    ? range.max
+                    : range.min;
+                return round1(fallback);
+            }
+
+            function generateGameConfig() {
+                const maxTrackPx = computeMaxTrackPx();
+                const brackets = getUnitBrackets(maxTrackPx);
+
+                // Phase 1 bracket & unit
+                const b1Index = randInt(0, brackets.length - 1);
+                let p1UnitPx = pickUnitPx(brackets[b1Index]);
+                if (prevGame) {
+                    for (let i = 0; i < 20 && Math.abs(p1UnitPx - prevGame.p1UnitPx) < 10; i++) {
+                        p1UnitPx = pickUnitPx(brackets[randInt(0, brackets.length - 1)]);
+                    }
+                }
+
+                // Phase 2 bracket (strictly different bracket) & distinct unit
+                const otherIndices = [0, 1, 2].filter(idx => idx !== b1Index);
+                let b2Index = otherIndices[randInt(0, otherIndices.length - 1)];
+                let p2UnitPx = pickUnitPx(brackets[b2Index]);
+                for (let i = 0; i < 30; i++) {
+                    const diffPx = Math.abs(p2UnitPx - p1UnitPx);
+                    const ratioDiff = diffPx / Math.min(p1UnitPx, p2UnitPx);
+                    const closePrev = prevGame && Math.abs(p2UnitPx - prevGame.p2UnitPx) < 10;
+                    if ((diffPx >= 18 || ratioDiff >= 0.22) && !closePrev) break;
+                    b2Index = otherIndices[randInt(0, otherIndices.length - 1)];
+                    p2UnitPx = pickUnitPx(brackets[b2Index]);
+                }
+
+                const p1Range = computeTargetRange(p1UnitPx, maxTrackPx, false);
+                const p1Target = pickTargetUnits(p1Range, [
+                    prevGame ? { val: prevGame.p1Target, dist: 0.8 } : null
+                ]);
+
+                const p2Range = computeTargetRange(p2UnitPx, maxTrackPx, true);
+                const p2Target = pickTargetUnits(p2Range, [
+                    { val: p1Target, dist: 1.2 },
+                    prevGame ? { val: prevGame.p2Target, dist: 0.8 } : null
+                ]);
+
+                prevGame = { p1UnitPx, p1Target, p2UnitPx, p2Target };
+
+                return { maxTrackPx, p1UnitPx, p1Target, p2UnitPx, p2Target };
+            }
+
+            // =========================================================
+            // PROXIMITY SCORING (ANGLE-STYLE)
+            // =========================================================
+            function getProximitySquares(diff) {
+                if (diff <= P1_TOLERANCE) return 5;
+                if (diff <= 0.3) return 4;
+                if (diff <= 0.7) return 3;
+                if (diff <= 1.5) return 2;
+                if (diff <= 2.5) return 1;
+                return 0;
+            }
+
+            function getLevelLabel(attemptCount, solved) {
+                if (!solved) return 'Missed';
+                if (attemptCount === 1) return 'High';
+                if (attemptCount === 2) return 'Medium';
+                return 'Low';
+            }
+
+            function buildAttemptRowHtml(attempt) {
+                const arrow = attempt.dir === 'exact' ? '✓' : (attempt.dir === 'up' ? '↑' : '↓');
+                const arrowColor = attempt.dir === 'exact' ? 'text-blue-600' : 'text-slate-600';
+                let squaresHtml = '';
+                for (let i = 0; i < 5; i++) {
+                    const filled = i < attempt.filledSquares;
+                    squaresHtml += `<span class="w-4 h-4 rounded-[4px] ${filled ? 'bg-blue-600' : 'bg-slate-200'}"></span>`;
+                }
+                return `
+                    <div class="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="w-4 text-center font-extrabold text-sm ${arrowColor}">${arrow}</span>
+                            <div class="flex items-center gap-1">${squaresHtml}</div>
+                        </div>
+                        <span class="text-xs font-bold text-slate-700 tabular-nums">${attempt.guess.toFixed(1)}</span>
+                    </div>
+                `;
+            }
+
+            // =========================================================
+            // GAME LIFECYCLE
+            // =========================================================
+            function startNewGame() {
+                const cfg = generateGameConfig();
+                gameFinished = false;
+                currentPhase = 1;
+
+                phase1 = {
+                    unitPx: cfg.p1UnitPx,
+                    targetUnits: cfg.p1Target,
+                    attempts: [],
+                    solved: false,
+                    finished: false
+                };
+
+                phase2 = {
+                    unitPx: cfg.p2UnitPx,
+                    trackPx: cfg.maxTrackPx,
+                    targetUnits: cfg.p2Target,
+                    drawnPx: 0,
+                    drawnUnits: 0,
+                    passed: false,
+                    error: 0,
+                    submitted: false
+                };
+
+                // Reset UI
+                resultsModal.classList.add('hidden');
+                phase2Section.classList.add('hidden');
+                phase1Section.classList.remove('hidden');
+                roundBadge.textContent = 'Round 1: Guess';
+
+                // Render Phase 1 exact widths
+                p1UnitBar.style.width = `${phase1.unitPx}px`;
+                p1TargetBar.style.width = `${round1(phase1.targetUnits * phase1.unitPx)}px`;
+                p1TargetCaption.textContent = 'Estimate its length';
+
+                // Reset Phase 1 controls
+                p1Slider.value = '3.0';
+                p1Number.value = '3.0';
+                p1Slider.disabled = false;
+                p1Number.disabled = false;
+                p1SubmitBtn.disabled = false;
+                p1InputRow.classList.remove('hidden');
+                p1CompleteBanner.classList.add('hidden');
+                p1HistoryEl.innerHTML = '';
+                p1AttemptLabel.textContent = `Attempt 1 of ${MAX_ATTEMPTS}`;
+
+                // Reset Phase 2 track visuals
+                p2UnitBar.style.width = `${phase2.unitPx}px`;
+                p2TargetBadge.textContent = `${phase2.targetUnits.toFixed(1)} units`;
+                drawTrack.style.width = `${phase2.trackPx}px`;
+                setDrawnPx(0);
+                p2SubmitBtn.disabled = true;
+            }
+
+            // =========================================================
+            // PHASE 1: GUESS LOGIC
+            // =========================================================
+            function submitPhase1Guess() {
+                if (phase1.finished) return;
+
+                let guess = parseFloat(p1Number.value);
+                if (isNaN(guess)) guess = parseFloat(p1Slider.value);
+                guess = Math.max(0.1, Math.min(10, round1(guess)));
+                p1Number.value = guess.toFixed(1);
+                p1Slider.value = guess.toFixed(1);
+
+                const diff = Math.abs(round1(guess - phase1.targetUnits));
+                const solved = diff <= P1_TOLERANCE;
+                const dir = solved ? 'exact' : (guess < phase1.targetUnits ? 'up' : 'down');
+                const filledSquares = getProximitySquares(diff);
+
+                phase1.attempts.push({ guess, diff, dir, filledSquares });
+                p1HistoryEl.innerHTML = phase1.attempts.map(buildAttemptRowHtml).join('');
+
+                if (solved || phase1.attempts.length >= MAX_ATTEMPTS) {
+                    phase1.solved = solved;
+                    phase1.finished = true;
+                    p1Slider.disabled = true;
+                    p1Number.disabled = true;
+                    p1SubmitBtn.disabled = true;
+                    p1InputRow.classList.add('hidden');
+                    p1TargetCaption.textContent = `Actual length: ${phase1.targetUnits.toFixed(1)} units`;
+
+                    const level = getLevelLabel(phase1.attempts.length, solved);
+                    if (solved) {
+                        p1CompleteTitle.textContent = `Round 1 Complete · Solved in ${phase1.attempts.length}!`;
+                        p1CompleteSubtitle.textContent = `Target was ${phase1.targetUnits.toFixed(1)} units · Level: ${level}`;
+                    } else {
+                        p1CompleteTitle.textContent = `Round 1 Complete · Target was ${phase1.targetUnits.toFixed(1)}`;
+                        p1CompleteSubtitle.textContent = `Out of attempts · Move on to Draw Mode`;
+                    }
+                    p1CompleteBanner.classList.remove('hidden');
+                    nextPhaseBtn.focus();
+                } else {
+                    p1AttemptLabel.textContent = `Attempt ${phase1.attempts.length + 1} of ${MAX_ATTEMPTS}`;
+                }
+            }
+
+            function enterPhase2() {
+                currentPhase = 2;
+                phase1Section.classList.add('hidden');
+                phase2Section.classList.remove('hidden');
+                roundBadge.textContent = 'Round 2: Draw';
+
+                // Recompute usable track width cleanly now that Phase 2 is visible
+                const freshTrackPx = computeMaxTrackPx();
+                phase2.trackPx = Math.max(freshTrackPx, Math.ceil(phase2.targetUnits * phase2.unitPx * 1.15));
+                phase2.trackPx = Math.min(phase2.trackPx, freshTrackPx);
+                drawTrack.style.width = `${phase2.trackPx}px`;
+                p2UnitBar.style.width = `${phase2.unitPx}px`;
+                setDrawnPx(0);
+            }
+
+            // =========================================================
+            // PHASE 2: BUG-FREE DRAWING PAD (REGISTERED ONCE)
+            // =========================================================
+            function setDrawnPx(px) {
+                const trackW = phase2.trackPx || 360;
+                const safePx = Math.max(0, Math.min(trackW, Number.isFinite(px) ? px : 0));
+                phase2.drawnPx = safePx;
+                phase2.drawnUnits = phase2.unitPx > 0 ? safePx / phase2.unitPx : 0;
+
+                drawBar.style.width = `${safePx}px`;
+                drawEndTick.style.left = `${safePx}px`;
+                drawHandle.style.left = `${safePx}px`;
+
+                p2SubmitBtn.disabled = safePx < 4 || phase2.submitted;
+            }
+
+            function updateDrawFromClientX(clientX) {
+                if (phase2.submitted) return;
+                const rect = drawTrack.getBoundingClientRect();
+                if (!rect || rect.width <= 0) return;
+                const rawX = clientX - rect.left;
+                const clampedX = Math.max(0, Math.min(rect.width, rawX));
+                setDrawnPx(clampedX);
+            }
+
+            function onDrawPointerDown(e) {
+                if (phase2.submitted) return;
+                e.preventDefault();
+                isDragging = true;
+                activePointerId = e.pointerId;
+                try {
+                    drawPad.setPointerCapture(e.pointerId);
+                } catch (err) {
+                    // Fallback handled by window listeners if capture unsupported
+                }
+                updateDrawFromClientX(e.clientX);
+            }
+
+            function onDrawPointerMove(e) {
+                if (!isDragging) return;
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                updateDrawFromClientX(e.clientX);
+            }
+
+            function onDrawPointerUp(e) {
+                if (!isDragging) return;
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                isDragging = false;
+                try {
+                    if (drawPad.hasPointerCapture && drawPad.hasPointerCapture(e.pointerId)) {
+                        drawPad.releasePointerCapture(e.pointerId);
+                    }
+                } catch (err) {
+                    // Ignore release errors
+                }
+                activePointerId = null;
+            }
+
+            function submitPhase2Draw() {
+                if (phase2.submitted || phase2.drawnPx < 4) return;
+                phase2.submitted = true;
+                p2SubmitBtn.disabled = true;
+
+                const drawnValue = round1(phase2.drawnPx / phase2.unitPx);
+                const diff = Math.abs(round1(drawnValue - phase2.targetUnits));
+                phase2.drawnUnits = drawnValue;
+                phase2.error = diff;
+                phase2.passed = diff <= P2_TOLERANCE;
+
+                // Record stats
+                gameFinished = true;
+                stats.played += 1;
+                if (phase1.solved) {
+                    const attemptNum = phase1.attempts.length;
+                    if (attemptNum >= 1 && attemptNum <= 3) {
+                        stats.dist[attemptNum] += 1;
+                    }
+                }
+                if (phase2.passed) {
+                    stats.dist.draw += 1;
+                }
+                const fullWin = phase1.solved && phase2.passed;
+                if (fullWin) {
+                    stats.wins += 1;
+                    stats.currentStreak += 1;
+                    if (stats.currentStreak > stats.maxStreak) {
+                        stats.maxStreak = stats.currentStreak;
+                    }
+                } else {
+                    stats.currentStreak = 0;
+                }
+                saveStats();
+
+                openResultsModal(true);
+            }
+
+            // =========================================================
+            // RESULTS & STATS MODAL
+            // =========================================================
+            function formatDate() {
+                try {
+                    return new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+                } catch (err) {
+                    return 'Today';
+                }
+            }
+
+            function openResultsModal(showCurrentGame) {
+                modalMeta.textContent = `Segmentle #${Math.max(1, stats.played)} · ${formatDate()}`;
+
+                if (showCurrentGame && gameFinished) {
+                    modalCurrentGame.classList.remove('hidden');
+                    const bothWon = phase1.solved && phase2.passed;
+                    const oneWon = phase1.solved || phase2.passed;
+                    modalHeadline.textContent = bothWon ? 'Solved!' : (oneWon ? 'Half Solved' : 'Not solved');
+
+                    // Round 1 summary
+                    const level = getLevelLabel(phase1.attempts.length, phase1.solved);
+                    modalR1Level.textContent = level;
+                    modalR1Level.className = `px-2 py-0.5 rounded-full text-[11px] font-bold ${phase1.solved ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'}`;
+                    modalR1Target.textContent = `Target: ${phase1.targetUnits.toFixed(1)} units · Your level: ${level}`;
+                    modalR1Grid.innerHTML = phase1.attempts.map(buildAttemptRowHtml).join('');
+
+                    // Round 2 summary & proportional overlay comparison
+                    modalR2Badge.textContent = phase2.passed ? 'Passed' : 'Missed';
+                    modalR2Badge.className = `px-2 py-0.5 rounded-full text-[11px] font-bold ${phase2.passed ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'}`;
+                    modalR2Summary.textContent = `Target: ${phase2.targetUnits.toFixed(1)} units · You drew: ${phase2.drawnUnits.toFixed(1)} units · Error: ±${phase2.error.toFixed(1)}`;
+
+                    const maxVal = Math.max(phase2.targetUnits, phase2.drawnUnits, 0.1);
+                    modalCmpTarget.style.width = `${(phase2.targetUnits / maxVal) * 100}%`;
+                    modalCmpDrawn.style.width = `${(phase2.drawnUnits / maxVal) * 100}%`;
+                } else {
+                    modalCurrentGame.classList.add('hidden');
+                    modalHeadline.textContent = 'Statistics';
+                }
+
+                // All-time stats
+                const winPct = stats.played > 0 ? Math.round((stats.wins / stats.played) * 100) : 0;
+                statPlayed.textContent = stats.played;
+                statWinpct.textContent = `${winPct}%`;
+                statStreak.textContent = stats.currentStreak;
+                statBest.textContent = stats.maxStreak;
+
+                // Distribution bars
+                const rows = [
+                    { label: '1 (High)', count: stats.dist[1] },
+                    { label: '2 (Med)', count: stats.dist[2] },
+                    { label: '3 (Low)', count: stats.dist[3] },
+                    { label: 'Draw ✓', count: stats.dist.draw }
+                ];
+                const maxCount = Math.max(1, ...rows.map(r => r.count));
+                statDistribution.innerHTML = rows.map(row => {
+                    const widthPct = Math.max(8, Math.round((row.count / maxCount) * 100));
+                    return `
+                        <div class="flex items-center gap-2.5 text-xs">
+                            <span class="w-16 font-semibold text-slate-600 shrink-0">${row.label}</span>
+                            <div class="flex-grow bg-slate-200/70 rounded-full h-5 overflow-hidden">
+                                <div class="h-full bg-blue-600 rounded-full flex items-center justify-end pr-2 text-[11px] font-bold text-white transition-all"
+                                    style="width: ${row.count > 0 ? widthPct : 8}%;">
+                                    ${row.count}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                resultsModal.classList.remove('hidden');
+            }
+
+            // =========================================================
+            // SHARE HELPERS
+            // =========================================================
+            function buildShareText() {
+                const lines = [`Segmentle #${Math.max(1, stats.played)}`];
+                lines.push(`Round 1 (Guess): ${phase1.solved ? `${phase1.attempts.length}/3` : 'X/3'}`);
+                phase1.attempts.forEach(a => {
+                    const arrow = a.dir === 'exact' ? '✅' : (a.dir === 'up' ? '⬆️' : '⬇️');
+                    const sq = '🟦'.repeat(a.filledSquares) + '⬜'.repeat(5 - a.filledSquares);
+                    lines.push(`${arrow} ${sq}`);
+                });
+                lines.push(`Round 2 (Draw): ${phase2.passed ? 'Passed' : 'Missed'} (±${phase2.error.toFixed(1)})`);
+                return lines.join('\n');
+            }
+
+            function showToast(msg) {
+                toastEl.textContent = msg;
+                toastEl.classList.remove('hidden', 'animate-toast');
+                void toastEl.offsetWidth; // trigger reflow
+                toastEl.classList.add('animate-toast');
+                setTimeout(() => toastEl.classList.add('hidden'), 2250);
+            }
+
+            function copyTextToClipboard(text) {
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text)
+                        .then(() => showToast('Copied to clipboard!'))
+                        .catch(() => fallbackCopy(text));
+                } else {
+                    fallbackCopy(text);
+                }
+            }
+
+            function fallbackCopy(text) {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('Copied to clipboard!');
+                } catch (err) {
+                    showToast('Copy failed');
+                }
+                document.body.removeChild(ta);
+            }
+
+            // =========================================================
+            // EVENT LISTENERS (REGISTERED EXACTLY ONCE)
+            // =========================================================
+            p1Slider.addEventListener('input', () => {
+                p1Number.value = parseFloat(p1Slider.value).toFixed(1);
+            });
+
+            p1Number.addEventListener('input', () => {
+                const val = parseFloat(p1Number.value);
+                if (!isNaN(val)) {
+                    p1Slider.value = Math.max(0.1, Math.min(10, val)).toFixed(1);
+                }
+            });
+
+            p1Number.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') submitPhase1Guess();
+            });
+
+            p1SubmitBtn.addEventListener('click', submitPhase1Guess);
+            nextPhaseBtn.addEventListener('click', enterPhase2);
+
+            // Phase 2 drawing pad listeners (SINGLE registration)
+            drawPad.addEventListener('pointerdown', onDrawPointerDown);
+            drawPad.addEventListener('pointermove', onDrawPointerMove);
+            drawPad.addEventListener('pointerup', onDrawPointerUp);
+            drawPad.addEventListener('pointercancel', onDrawPointerUp);
+            window.addEventListener('pointermove', onDrawPointerMove);
+            window.addEventListener('pointerup', onDrawPointerUp);
+            window.addEventListener('pointercancel', onDrawPointerUp);
+
+            p2ResetBtn.addEventListener('click', () => {
+                if (!phase2.submitted) setDrawnPx(0);
+            });
+            p2SubmitBtn.addEventListener('click', submitPhase2Draw);
+
+            // Stats & modal listeners
+            openStatsBtn.addEventListener('click', () => openResultsModal(gameFinished));
+            modalCloseX.addEventListener('click', () => resultsModal.classList.add('hidden'));
+            backToGameBtn.addEventListener('click', () => resultsModal.classList.add('hidden'));
+            keepPlayingBtn.addEventListener('click', startNewGame);
+
+            resultsModal.addEventListener('click', (e) => {
+                if (e.target === resultsModal) resultsModal.classList.add('hidden');
+            });
+
+            shareResultBtn.addEventListener('click', () => {
+                const text = buildShareText();
+                if (navigator.share) {
+                    navigator.share({ title: 'Segmentle', text }).catch(() => copyTextToClipboard(text));
+                } else {
+                    copyTextToClipboard(text);
+                }
+            });
+            shareCopyBtn.addEventListener('click', () => copyTextToClipboard(buildShareText()));
+            shareXBtn.addEventListener('click', () => {
+                const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(buildShareText())}`;
+                window.open(url, '_blank', 'noopener,noreferrer');
+            });
+            shareWaBtn.addEventListener('click', () => {
+                const url = `https://wa.me/?text=${encodeURIComponent(buildShareText())}`;
+                window.open(url, '_blank', 'noopener,noreferrer');
+            });
+
+            // Responsive resize handling
+            window.addEventListener('resize', () => {
+                if (currentPhase === 2) {
+                    const prevUnits = phase2.drawnUnits;
+                    const newTrackPx = computeMaxTrackPx();
+                    phase2.trackPx = newTrackPx;
+                    drawTrack.style.width = `${newTrackPx}px`;
+                    setDrawnPx(prevUnits * phase2.unitPx);
+                }
+            });
+
+            // Boot game on load
+            startNewGame();
+        })();
+    </script>
+</body>
+</html>
